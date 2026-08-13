@@ -48,11 +48,17 @@ def parse_args():
 
 
 def remove_noop_steps(actions: np.ndarray, eps: float = 1e-4) -> np.ndarray:
-    """Indices of steps that actually move the robot (drop dummy steps)."""
+    """Indices of steps that actually move the robot (drop dummy steps).
+
+    Frame 0 is always kept: it is the initial observation the world model
+    conditions on.
+    """
     moves = np.abs(actions[:, :6]).max(axis=1) > eps
     gripper = np.zeros_like(moves)
     gripper[1:] = actions[1:, 6] != actions[:-1, 6]
-    return np.where(moves | gripper)[0]
+    keep = moves | gripper
+    keep[0] = True
+    return np.where(keep)[0]
 
 
 def export_task(h5_path: Path, out_video_dir: Path, args) -> list[tuple[str, str]]:
@@ -78,7 +84,7 @@ def export_task(h5_path: Path, out_video_dir: Path, args) -> list[tuple[str, str
                 cv2.resize(frame, (args.width, args.height), interpolation=cv2.INTER_CUBIC)
                 for frame in frames[indices]
             ])
-            name = f"{h5_path.stem.replace('_demo', '')}__{key}.mp4"
+            name = f"{h5_path.stem.removesuffix('_demo')}__{key}.mp4"
             write_video(str(out_video_dir / name), frames, fps=args.fps)
             entries.append((f"videos/{name}", prompt))
     return entries

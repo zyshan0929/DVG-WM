@@ -23,7 +23,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from dvg_wm.pipeline_dvg_wm import DVGWMPipeline  # noqa: E402
-from dvg_wm.utils import read_video, write_video  # noqa: E402
+from dvg_wm.utils import read_video, set_seed, write_video  # noqa: E402
 
 
 def parse_args():
@@ -34,6 +34,8 @@ def parse_args():
                    help="directory with the stage-1 pytorch_lora_weights.safetensors")
     p.add_argument("--refine_ckpt", type=str, default=None,
                    help="stage-2 finetuned transformer directory")
+    p.add_argument("--refine_lora", type=str, default=None,
+                   help="stage-2 LoRA directory (if trained with --training_type lora)")
     # single-sample mode
     p.add_argument("--image", type=str, default=None)
     p.add_argument("--prompt", type=str, default=None)
@@ -67,7 +69,7 @@ def main():
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.refine_ckpt is None:
+    if args.refine_ckpt is None and args.refine_lora is None:
         print("[warn] --refine_ckpt not set: using the base CogVideoX-2b transformer, "
               "which was never trained for flow refinement.")
 
@@ -76,6 +78,7 @@ def main():
         refine_model_path=args.refine_model_path,
         preview_lora_path=args.preview_lora,
         refine_transformer_path=args.refine_ckpt,
+        refine_lora_path=args.refine_lora,
     )
 
     if args.test_root:
@@ -91,6 +94,7 @@ def main():
         inputs = [(Image.open(args.image).convert("RGB"), args.prompt, "sample")]
 
     for i, (image, prompt, name) in enumerate(inputs):
+        set_seed(args.seed)
         generator = torch.Generator(device="cuda").manual_seed(args.seed)
         start = time.time()
         result = pipe(

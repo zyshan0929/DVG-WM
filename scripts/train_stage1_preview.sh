@@ -11,7 +11,7 @@ accelerate launch --num_processes 1 train/train_stage1_preview.py \
     --data_root "$DATA_ROOT" \
     --output_dir "$OUTPUT_DIR" \
     --height 256 --width 384 --num_frames 49 \
-    --rank 128 --lora_alpha 64 \
+    --rank 128 --lora_alpha 128 \
     --learning_rate 1e-4 \
     --batch_size 4 \
     --max_train_steps 10000 \

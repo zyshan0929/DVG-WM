@@ -11,7 +11,6 @@ few-step flow-matching refinement (Fig. 2 of the paper).
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from diffusers import (
     AutoencoderKLCogVideoX,
     CogVideoXImageToVideoPipeline,
@@ -43,6 +42,7 @@ class DVGWMPipeline:
         refine_model_path: str = "zai-org/CogVideoX-2b",
         preview_lora_path: str | None = None,
         refine_transformer_path: str | None = None,
+        refine_lora_path: str | None = None,
         torch_dtype=torch.bfloat16,
         device: str = "cuda",
     ):
@@ -59,13 +59,14 @@ class DVGWMPipeline:
             subfolder=None if refine_transformer_path else "transformer",
             torch_dtype=torch_dtype,
         ).to(device)
+        if refine_lora_path is not None:
+            refine_transformer.load_lora_adapter(refine_lora_path, prefix="transformer")
         refine_transformer.eval()
 
         refine_vae = AutoencoderKLCogVideoX.from_pretrained(
             refine_model_path, subfolder="vae", torch_dtype=torch_dtype
         ).to(device)
         refine_vae.eval()
-        refine_vae.enable_tiling()
 
         return cls(preview_pipe, refine_transformer, refine_vae, device)
 
@@ -89,9 +90,12 @@ class DVGWMPipeline:
         generator: torch.Generator | None = None,
         return_preview: bool = False,
     ):
+        if (num_frames - 1) % 4 != 0:
+            raise ValueError("num_frames must satisfy (num_frames - 1) % 4 == 0")
         dtype = self.refine_transformer.dtype
         vae1 = self.preview_pipe.vae
         vae2 = self.refine_vae
+        vae_scale = 2 ** (len(vae2.config.block_out_channels) - 1)
 
         # ------------------------------------------------- 1. preview (LR dynamics)
         z_lr = self.preview_pipe(
@@ -116,17 +120,19 @@ class DVGWMPipeline:
         # ------------------------------------------- 2. cascade into the HR latent
         # The two stages use the same 3D VAE with different scaling conventions.
         z_lr = z_lr * (vae2.config.scaling_factor / vae1.config.scaling_factor)
-        z = upsample_latent(z_lr, height // 8, width // 8)          # Up(z_lr)
+        z = upsample_latent(z_lr, height // vae_scale, width // vae_scale)  # Up(z_lr)
         z = degrade_latent(z.to(dtype), deg_index, generator=generator)  # + latent noise
 
         if first_frame_cond:
             # Anchor frame 0 to the clean high-resolution initial observation.
+            # Encode untiled, exactly as during stage-2 training.
+            vae2.disable_tiling()
             frame0 = torch.from_numpy(
                 np.array(image.convert("RGB").resize((width, height), Image.BICUBIC))
             )
             frame0 = (frame0.float() / 127.5 - 1.0).permute(2, 0, 1)[None, :, None]
             frame0_latent = (
-                vae2.encode(frame0.to(self.device, dtype)).latent_dist.sample()
+                vae2.encode(frame0.to(self.device, dtype)).latent_dist.sample(generator)
                 * vae2.config.scaling_factor
             )
             z[:, :, :1] = frame0_latent
@@ -162,6 +168,7 @@ class DVGWMPipeline:
                 v = v_uncond + refine_guidance * (v_cond - v_uncond)
             z = z + dt * v
 
+        vae2.enable_tiling()  # tiled decode keeps HR memory bounded
         frames = tensor_to_video(
             vae2.decode(z.to(vae2.dtype) / vae2.config.scaling_factor).sample
         )

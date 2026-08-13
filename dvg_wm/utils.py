@@ -1,7 +1,6 @@
 """Shared utilities: video I/O, latent operations, and the latent degradation
 mechanism of DVG-WM (Sec. 3.3 / Appendix A of the paper)."""
 
-import math
 import os
 
 import numpy as np

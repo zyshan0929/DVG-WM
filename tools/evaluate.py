@@ -75,7 +75,7 @@ def main():
         try:
             from cdfvd import fvd as cdfvd
 
-            fvd_eval = cdfvd.cdfvd("i3d", n_real="full", device=args.device)
+            fvd_eval = cdfvd.cdfvd("i3d", n_real="full", n_fake="full", device=args.device)
         except Exception as exc:  # noqa: BLE001
             print(f"[warn] FVD disabled ({exc}); rerun with network access or --skip_fvd")
 
@@ -95,9 +95,9 @@ def main():
         with torch.no_grad():
             g = torch.from_numpy(gt).to(args.device).float().permute(0, 3, 1, 2) / 127.5 - 1.0
             p = torch.from_numpy(pred).to(args.device).float().permute(0, 3, 1, 2) / 127.5 - 1.0
-            dists = [lpips_fn(g[i:i + 8], p[i:i + 8]).mean().item()
-                     for i in range(0, len(g), 8)]
-        lpips_all.append(float(np.mean(dists)))
+            dists = torch.cat([lpips_fn(g[i:i + 8], p[i:i + 8]).flatten()
+                               for i in range(0, len(g), 8)])
+        lpips_all.append(dists.mean().item())
 
         if fvd_eval is not None:
             gt224 = resize_video(gt, 224, 224)[None]

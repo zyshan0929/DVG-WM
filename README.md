@@ -85,8 +85,8 @@ Generate a high-resolution prediction from one image + instruction:
 python tools/predict.py \
     --preview_lora checkpoints/stage1_preview/checkpoint-10000 \
     --refine_ckpt checkpoints/stage2_refine/checkpoint-XXXX/transformer \
-    --image path/to/initial_frame.png \
-    --prompt "put the bread into the gray bowl" \
+    --image assets/example_frame.png \
+    --prompt "pick up the black bowl and place it on the plate" \
     --output_dir outputs/demo --save_preview
 ```
 

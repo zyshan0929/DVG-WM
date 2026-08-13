@@ -22,7 +22,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import torch
-import torch.nn.functional as F
 from accelerate import Accelerator
 from accelerate.logging import get_logger
 from accelerate.utils import ProjectConfiguration, set_seed
@@ -59,7 +58,11 @@ def parse_args():
     p.add_argument("--width", type=int, default=384)
     p.add_argument("--num_frames", type=int, default=49)
     p.add_argument("--rank", type=int, default=128)
-    p.add_argument("--lora_alpha", type=int, default=64)
+    # Keep lora_alpha == rank: diffusers' save_lora_weights does not persist the
+    # alpha, and load_lora_weights assumes alpha == rank when it is absent.
+    p.add_argument("--lora_alpha", type=int, default=128)
+    p.add_argument("--text_dropout", type=float, default=0.1,
+                   help="prompt dropout so classifier-free guidance stays calibrated")
     p.add_argument("--learning_rate", type=float, default=1e-4)
     p.add_argument("--batch_size", type=int, default=4)
     p.add_argument("--gradient_accumulation_steps", type=int, default=1)
@@ -109,7 +112,7 @@ def main():
         log_with=args.report_to,
         project_config=ProjectConfiguration(project_dir=args.output_dir),
     )
-    set_seed(args.seed)
+    set_seed(args.seed, device_specific=True)
     if accelerator.is_main_process:
         os.makedirs(args.output_dir, exist_ok=True)
 
@@ -208,8 +211,12 @@ def main():
             with accelerator.accumulate(transformer):
                 videos = batch["videos"].to(device, dtype=weight_dtype)  # [B, C, T, H, W]
                 images = batch["first_frames"].to(device, dtype=weight_dtype)  # [B, C, H, W]
+                prompts = [
+                    "" if torch.rand(()) < args.text_dropout else p
+                    for p in batch["prompts"]
+                ]
                 prompt_embeds = encode_prompts(
-                    tokenizer, text_encoder, batch["prompts"], device, weight_dtype
+                    tokenizer, text_encoder, prompts, device, weight_dtype
                 )
 
                 with torch.no_grad():

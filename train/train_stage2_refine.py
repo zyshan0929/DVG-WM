@@ -63,7 +63,8 @@ def parse_args():
     p.add_argument("--text_dropout", type=float, default=0.1)
     p.add_argument("--training_type", type=str, default="sft", choices=["sft", "lora"])
     p.add_argument("--rank", type=int, default=128)
-    p.add_argument("--lora_alpha", type=int, default=64)
+    # Keep lora_alpha == rank (diffusers LoRA serialization drops the alpha).
+    p.add_argument("--lora_alpha", type=int, default=128)
     p.add_argument("--learning_rate", type=float, default=2e-5)
     p.add_argument("--batch_size", type=int, default=1)
     p.add_argument("--gradient_accumulation_steps", type=int, default=1)
@@ -159,7 +160,11 @@ def main():
         num_workers=args.num_workers, pin_memory=True,
     )
 
-    steps_per_epoch = math.ceil(len(dataloader) / args.gradient_accumulation_steps)
+    # Per-process steps: the dataloader is sharded across ranks by prepare().
+    steps_per_epoch = math.ceil(
+        len(dataset) / (args.batch_size * accelerator.num_processes)
+        / args.gradient_accumulation_steps
+    )
     max_train_steps = args.max_train_steps or steps_per_epoch * args.train_epochs
 
     trainable_params = [p for p in transformer.parameters() if p.requires_grad]
@@ -241,8 +246,8 @@ def main():
 
                 # Linear interpolation path (Eq. A.5) and velocity target (Eq. A.6).
                 tau = torch.rand(batch_size, device=device, dtype=torch.float32)
-                tau_b = tau.view(batch_size, 1, 1, 1, 1).to(weight_dtype)
-                z_tau = (1.0 - tau_b) * z_lr + tau_b * z_hr
+                tau_b = tau.view(batch_size, 1, 1, 1, 1)
+                z_tau = ((1.0 - tau_b) * z_lr + tau_b * z_hr).to(weight_dtype)
                 target = (z_hr - z_lr).permute(0, 2, 1, 3, 4)  # [B, F, C, h, w]
 
                 timesteps = tau_to_timestep(tau)  # noisiest at tau=0

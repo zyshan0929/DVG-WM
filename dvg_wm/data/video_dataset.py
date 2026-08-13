@@ -28,12 +28,14 @@ class VideoTextDataset(Dataset):
 
         prompts = (self.root / "prompt.txt").read_text().splitlines()
         videos = (self.root / "videos.txt").read_text().splitlines()
-        self.prompts = [p.strip() for p in prompts if p.strip()]
-        self.videos = [self.root / v.strip() for v in videos if v.strip()]
-        if len(self.prompts) != len(self.videos):
+        if len(prompts) != len(videos):
             raise ValueError(
-                f"prompt.txt has {len(self.prompts)} lines but videos.txt has {len(self.videos)}"
+                f"prompt.txt has {len(prompts)} lines but videos.txt has {len(videos)}"
             )
+        # Filter jointly so blank lines never shift the prompt<->video pairing.
+        pairs = [(v.strip(), p.strip()) for v, p in zip(videos, prompts) if v.strip()]
+        self.videos = [self.root / v for v, _ in pairs]
+        self.prompts = [p for _, p in pairs]
         missing = [v for v in self.videos if not v.exists()]
         if missing:
             raise FileNotFoundError(f"{len(missing)} videos missing, e.g. {missing[0]}")
