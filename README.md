@@ -4,6 +4,12 @@
 [![Project Page](https://img.shields.io/badge/Project-Page-blue)](http://zyshan0929.github.io/DVGWM)
 [![License](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
 
+<p align="center">
+  <img src="assets/teaser.png" width="100%" alt="DVG-WM teaser">
+  <br>
+  <sub>Vector version: <a href="assets/teaser.pdf">assets/teaser.pdf</a></sub>
+</p>
+
 Official implementation of **DVG-WM**, an efficient video-based embodied world model that **disentangles dynamics learning from visual synthesis**:
 
 1. **Preview stage** — a LoRA-adapted [CogVideoX-5B-I2V](https://huggingface.co/zai-org/CogVideoX-5b-I2V) generates a *low-resolution* (256×384) dynamics preview from an initial observation and a language instruction (50 NFEs at low cost).
